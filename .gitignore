@@ -1,6 +1,11 @@
 # dependencies
 node_modules/
 
+# package-lock.json is the committed lockfile; pnpm works fine against
+# package.json but its lockfile is not committed, so the two cannot drift.
+pnpm-lock.yaml
+yarn.lock
+
 # secrets - never commit these
 .env
 .env.*

@@ -1,5 +1,68 @@
 # Changelog
 
+## 2.2.0
+
+Adds a web interface as a second front end onto the existing analysis engine.
+The Slack bot is unchanged: `src/analyzer.js`, `src/slack/*`, `src/index.js` and
+`src/prompts/*` were not modified, and all 116 pre-existing tests still pass.
+
+### Added
+
+- **Web interface.** `npm run dev` starts an HTTP server, and the browser can
+  paste a headline and get the same analysis Slack produces. Built on
+  `node:http` with **no new dependencies**.
+- **Shared analysis service** (`src/core/analyze.js`) owning the orchestration
+  that is not interface-specific: line splitting, the per-request headline cap,
+  single-vs-bulk routing, and the concurrency limiter. Both front ends end at
+  the same `src/analyzer.js`; there is no second analysis pipeline.
+- **Bring-your-own API key.** The settings panel accepts an OpenRouter key,
+  stored in the browser's `localStorage` and sent as an `X-OpenRouter-Key`
+  header. It is never written to disk, never logged, and never echoed back.
+  Analyzers are resolved per request and cached under a SHA-256 fingerprint of
+  the key, never the key itself, in a bounded LRU.
+- **Model picker.** `GET /api/models` proxies OpenRouter's catalogue, tags each
+  model free or paid from actual pricing rather than the `:free` suffix, and
+  filters to models that support `response_format: json_object` — the analyzer
+  always requests JSON mode, and roughly one model in seven would otherwise fail
+  every request. Cached for 10 minutes, with stale-on-error and an offline
+  fallback list.
+- **Reasoning-effort selector**, exposing the existing
+  `OPENROUTER_REASONING_EFFORT` control per request.
+- **Config profiles.** `loadConfig(env, { profile })` selects which variables
+  are required. `web` needs nothing at all, so a fresh clone runs with no `.env`;
+  `slack` is unchanged and still requires all four values. Values supplied under
+  either profile are always format-checked, so a typo is still reported.
+- `REQUIRE_USER_API_KEY`, `PORT` and `HOST`. The server warns loudly at boot if
+  it is bound off-loopback while still willing to spend the operator's own key.
+- `npm run dev:slack` and `npm run start:web`. `npm start` still runs the Slack
+  bot, so no existing deployment changes behaviour.
+- 88 new tests, including the full HTTP stack driven on an ephemeral port with a
+  stubbed provider client, and static checks on the browser assets.
+
+### Fixed
+
+- **The `hidden` attribute was silently ignored on the settings panel and the
+  status box.** Both are laid out with `display: flex`, and any author-level
+  `display` declaration beats the UA stylesheet's `[hidden] { display: none }` on
+  cascade origin, so they stayed on screen no matter what the script did. A
+  `[hidden] { display: none !important }` rule restores the attribute's meaning,
+  and `test/web-assets.test.js` now fails if that rule is removed.
+- **`options: []` bypassed validation.** The request's `options` object was
+  spread before being validated, so a non-object silently became `{}` instead of
+  being rejected. It is now validated as received, with the credential applied
+  separately.
+
+### Changed
+
+- `npm run dev` now starts the **web** interface. The previous behaviour is
+  `npm run dev:slack`.
+- `splitHeadlines` is now `splitLines(cleanSlackText(text))`. The neutral
+  `splitLines` core is shared with the web interface so browser input is not
+  subjected to Slack mention-stripping and HTML-entity decoding.
+- `pnpm-lock.yaml` and `yarn.lock` are git-ignored. `package-lock.json` stays
+  the single committed lockfile, so the two cannot drift; either package manager
+  works locally.
+
 ## 2.1.0
 
 Model change and token-budget fix, prompted by bulk requests failing in
