@@ -173,15 +173,26 @@ select:focus {
   outline-offset: 1px;
 }
 
-.key-row {
+.key-row,
+.input-row {
   display: flex;
   gap: 8px;
 }
 
-.key-row input {
+.key-row input,
+.input-row input {
   flex: 1;
   min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* A second control inside a field that already carries the group label. */
+.sub-label {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .ghost-button {

@@ -22,15 +22,15 @@ const { createHash } = require('node:crypto');
 const Analyzer = require('../analyzer');
 const { AnalyzerError } = require('../util/errors');
 const { REASONING_EFFORTS } = require('../config');
+// Served to the browser as /model-id.js as well, so the settings panel and this
+// validator cannot disagree about what a model ID is.
+const { parseModelId, isValidModelId } = require('./public/model-id');
 
 /** Plenty for a local tool; bounded so a hostile client cannot grow it. */
 const MAX_CACHED_ANALYZERS = 16;
 
 /** OpenRouter keys look like `sk-or-v1-…`; stay loose in case that changes. */
 const API_KEY_PATTERN = /^[A-Za-z0-9_\-.]{16,256}$/;
-
-/** Model slugs look like `vendor/model-name:variant`. */
-const MODEL_PATTERN = /^[A-Za-z0-9_\-./:]{1,128}$/;
 
 /**
  * Validate a client-supplied API key's *shape* only. The value itself is never
@@ -62,19 +62,36 @@ function normalizeApiKey(value) {
 }
 
 /**
+ * Validate and normalize a client-supplied model choice.
+ *
+ * The value may be a slug or a model page URL copied from openrouter.ai, which
+ * the settings panel offers so that a model the catalogue filters out is still
+ * reachable. A URL that names no model is rejected rather than forwarded: see
+ * `parseModelId` in ./public/model-id.js for why that case cannot be passed
+ * through.
+ *
  * @param {unknown} value
  * @param {string} label
  * @returns {string | undefined}
  */
 function normalizeModel(value, label = 'model') {
   if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value !== 'string' || !MODEL_PATTERN.test(value.trim())) {
-    throw new AnalyzerError(`${label} failed shape validation`, {
+  if (typeof value !== 'string') {
+    throw new AnalyzerError(`${label} was not a string`, {
       code: 'INVALID_MODEL',
       userMessage: `that ${label} name is not valid`,
     });
   }
-  return value.trim();
+  if (value.trim() === '') return undefined;
+
+  const model = parseModelId(value);
+  if (!isValidModelId(model)) {
+    throw new AnalyzerError(`${label} failed shape validation`, {
+      code: 'INVALID_MODEL',
+      userMessage: `that ${label} name is not valid — use a slug such as vendor/model-name`,
+    });
+  }
+  return model;
 }
 
 /**

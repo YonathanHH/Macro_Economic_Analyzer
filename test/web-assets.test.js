@@ -89,7 +89,11 @@ test('the page loads its own assets and nothing remote', () => {
       assert.match(source, /^https:\/\/openrouter\.ai\//, `unexpected remote reference: ${source}`);
       continue;
     }
-    assert.match(source, /^\/(app\.js|styles\.css)$/, `unexpected local reference: ${source}`);
+    assert.match(
+      source,
+      /^\/(app\.js|model-id\.js|styles\.css)$/,
+      `unexpected local reference: ${source}`
+    );
   }
 });
 
@@ -105,4 +109,31 @@ test('the script never assigns innerHTML', () => {
   // rendering of model and user content.
   assert.ok(!/\.innerHTML\s*=/.test(js), 'innerHTML assignment found in app.js');
   assert.ok(!/insertAdjacentHTML/.test(js), 'insertAdjacentHTML found in app.js');
+});
+
+test('the shared model-ID parser is loaded before the script that uses it', () => {
+  // app.js destructures it off the global at parse time, so load order is not a
+  // preference. Both tags are `defer`, which preserves document order.
+  const scripts = Array.from(html.matchAll(/<script[^>]*src="([^"]+)"/g), (m) => m[1]);
+  assert.deepEqual(scripts, ['/model-id.js', '/app.js']);
+  assert.match(js, /globalThis\.ModelId/, 'app.js should read the parser off the global');
+});
+
+test('the browser and the server validate a model ID with the same code', () => {
+  // The panel accepts a pasted model ID, and POST /api/analyze must accept
+  // exactly the same set. Two copies of the rules would drift, so there is one
+  // file: served to the browser, required by the server.
+  const shared = require('../src/web/public/model-id');
+  const analyzers = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'web', 'analyzers.js'),
+    'utf8'
+  );
+
+  assert.match(analyzers, /require\('\.\/public\/model-id'\)/);
+  assert.equal(typeof shared.parseModelId, 'function');
+  assert.equal(typeof shared.isValidModelId, 'function');
+  // It must also work as a plain browser script: no Node-only globals.
+  const source = fs.readFileSync(path.join(PUBLIC_DIR, 'model-id.js'), 'utf8');
+  assert.ok(!/\brequire\(/.test(source), 'a served asset cannot require()');
+  assert.ok(!/\bprocess\./.test(source), 'a served asset cannot read process');
 });

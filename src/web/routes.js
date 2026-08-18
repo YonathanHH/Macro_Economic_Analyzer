@@ -42,6 +42,9 @@ const STATIC_ROUTES = {
   '/': { file: 'index.html', type: 'text/html; charset=utf-8' },
   '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8' },
   '/app.js': { file: 'app.js', type: 'text/javascript; charset=utf-8' },
+  // Also required by ./analyzers.js, so the panel validates a pasted model ID
+  // exactly as POST /api/analyze will.
+  '/model-id.js': { file: 'model-id.js', type: 'text/javascript; charset=utf-8' },
   '/styles.css': { file: 'styles.css', type: 'text/css; charset=utf-8' },
 };
 

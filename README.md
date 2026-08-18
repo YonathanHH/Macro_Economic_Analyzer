@@ -16,6 +16,8 @@ Two interfaces, one analysis engine:
   server-side
 - **Model picker**: live OpenRouter catalogue, filtered to JSON-capable models,
   split into free and paid
+- **Any model, not just the listed ones**: paste a slug or a model page URL
+  straight from openrouter.ai to use something the list leaves out
 - **Slack interface**: watches one or more channels via Socket Mode (no public
   webhook needed)
 - **Single mode**: one headline gets a full analyst note
@@ -78,7 +80,8 @@ pnpm run dev                 # or: npm run dev
 ```
 
 Open <http://127.0.0.1:3000>, click **Settings**, paste your
-[OpenRouter API key](https://openrouter.ai/keys), pick a model, then paste a
+[OpenRouter API key](https://openrouter.ai/keys), pick a model — or paste one
+from [openrouter.ai/models](https://openrouter.ai/models) — then paste a
 headline and click **Analyze**.
 
 No `.env` file is required. The key you enter is stored in your browser's local
@@ -97,6 +100,7 @@ use it by default and the Settings key becomes optional.
 | -------------------- | -------------------------------------------------------------------------- |
 | **API key**          | Stored in `localStorage`, sent as a request header, never logged           |
 | **Model**            | Live list from OpenRouter, filterable by **Free / Paid / All** plus search |
+| **Model ID**         | The model actually sent; accepts anything pasted from openrouter.ai        |
 | **Reasoning effort** | `none`…`high`; higher costs far more tokens and time on free models        |
 
 The model list is filtered to models that support JSON mode, because the
@@ -111,6 +115,42 @@ The panel stays collapsed and only opens when you ask for it, or automatically
 when no API key is available at all. Saving closes it again; **Esc** or a click
 outside also dismisses it. While it is shut, the footer reports which model,
 reasoning effort, and key a request will actually use.
+
+#### Using a model that is not in the list
+
+The list is a shortlist, not the limit. **Model ID** is the field that decides
+which model a request uses: picking from the list fills it in, and you can type
+or paste over it to reach anything your OpenRouter account can call — a model
+released after the list was cached, a preview, or one whose metadata omits
+`response_format` even though it does support JSON mode.
+
+Paste either the slug or the model page URL; both give the same result, so
+copying the address bar is enough.
+
+| Pasted                                                  | Sent as                   |
+| ------------------------------------------------------- | ------------------------- |
+| `openai/gpt-oss-20b:free`                               | `openai/gpt-oss-20b:free` |
+| `https://openrouter.ai/openai/gpt-oss-20b`              | `openai/gpt-oss-20b`      |
+| `https://openrouter.ai/models/openai/gpt-oss-20b`       | `openai/gpt-oss-20b`      |
+| `https://openrouter.ai/openai/gpt-oss-20b?variant=free` | `openai/gpt-oss-20b:free` |
+| `https://openrouter.ai/openai/gpt-oss-20b/providers`    | `openai/gpt-oss-20b`      |
+| `"openai/gpt-oss-20b",`                                 | `openai/gpt-oss-20b`      |
+
+Surrounding quotes, stray punctuation, page tabs (`/providers`, `/apps`) and
+tracking parameters are stripped. A URL's `?variant=` becomes the slug suffix
+the API expects, so pasting a model's free page does not quietly select its paid
+twin. A URL that names no model at all — `openrouter.ai/models`, for instance —
+is rejected rather than sent upstream as a model name.
+
+The note under the field says what the entry resolved to and whether the
+catalogue recognizes it. **Not in the list above** is a warning, not a refusal:
+the request is sent exactly as written, and a model without JSON-mode support
+will fail — which is the trade you are making by going off-list. Leave the field
+empty, or press **Use default**, to fall back to the server's `OPENROUTER_MODEL`.
+
+The same input is accepted by `POST /api/analyze`, because the browser and the
+server validate model IDs with one shared file (`src/web/public/model-id.js`),
+served to the page and required by the API.
 
 ### Slack interface
 
@@ -249,6 +289,11 @@ The browser UI is a client of this API; nothing more is exposed.
 `X-OpenRouter-Key` header. The key travels as a header rather than in the body
 so it never lands in a payload that might be logged or echoed.
 
+`options.model` may be a slug or a model page URL copied from openrouter.ai; a
+URL is reduced to its slug before use, exactly as the settings panel does it. Any
+model your account can call is accepted — `/api/models` filters the _list_, not
+what the API will run.
+
 ```bash
 curl -s http://127.0.0.1:3000/api/analyze \
   -H 'Content-Type: application/json' \
@@ -333,7 +378,7 @@ src/
     routes.js           JSON API, static whitelist, error mapping
     analyzers.js        Per-request key/model resolution, bounded cache
     models.js           OpenRouter model catalog, free/paid tagging, caching
-    public/             index.html, app.js, styles.css
+    public/             index.html, app.js, model-id.js, styles.css
   util/
     logger.js           Leveled logging with secret redaction
     errors.js           AnalyzerError, provider error classification
@@ -355,7 +400,9 @@ scripts/live-smoke.js   Opt-in live provider check
 | Web analyze returns 401          | No key available: add one in Settings                                                      |
 | Web analyze returns 502          | The key was refused: check it is valid and the account has credits                         |
 | Web analyze returns 504          | The model timed out; raise `OPENROUTER_TIMEOUT_MS` or pick a faster model                  |
-| A model is missing from the list | It does not support JSON mode, which the analyzer requires, so it is filtered out          |
+| A model is missing from the list | It does not advertise JSON mode. Paste its ID into **Model ID** to use it anyway           |
+| "Not a model ID"                 | Paste the slug or the model page URL; `openrouter.ai/models` names no single model         |
+| A pasted model returns 502       | It probably does not support `response_format`, which the analyzer always sends            |
 | Model list looks out of date     | It is cached for 10 minutes; restart the server or wait                                    |
 | Bot connects but never replies   | Is it invited to the channel? Does `SLACK_CHANNEL_ID` match? Set `LOG_LEVEL=debug`         |
 | "rate limited" replies           | Lower `MAX_CONCURRENT_ANALYSES` and `BULK_BATCH_SIZE`                                      |

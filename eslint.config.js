@@ -53,6 +53,17 @@ module.exports = [
     rules,
   },
   {
+    // The one exception: this file is served to the browser *and* required by
+    // the server, so that both ends validate a model ID with the same code. It
+    // therefore needs to see `module` without gaining the rest of Node.
+    files: ['src/web/public/model-id.js'],
+    languageOptions: {
+      globals: {
+        module: 'readonly',
+      },
+    },
+  },
+  {
     files: ['test/**/*.js'],
     languageOptions: {
       globals: {

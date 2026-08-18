@@ -1,6 +1,6 @@
 {
   "name": "macro-headline-analyst",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Analyzes financial/news headlines using AI and provides market impact scores, via a Slack bot or a web interface",
   "main": "src/index.js",
   "scripts": {

@@ -74,11 +74,31 @@ test('model slugs are validated against a safe character set', () => {
     'nvidia/nemotron-3-super-120b-a12b:free'
   );
   assert.equal(normalizeModel(''), undefined);
+  assert.equal(normalizeModel('   '), undefined);
   assert.equal(normalizeModel(undefined), undefined);
 
   // Header/prompt injection and control characters must not pass through.
   for (const bad of ['vendor/model\r\nX-Evil: 1', 'vendor model', 'a'.repeat(200), 42]) {
     assert.throws(() => normalizeModel(bad), { code: 'INVALID_MODEL' });
+  }
+});
+
+test('a model page URL is accepted the way the settings panel accepts it', () => {
+  // The panel lets a model ID be pasted so the JSON-mode filter is not a
+  // ceiling, and people paste the address bar. Both ends share the parser, so
+  // the API accepts the same input rather than 400ing on it.
+  assert.equal(normalizeModel('https://openrouter.ai/openai/gpt-4o'), 'openai/gpt-4o');
+  assert.equal(
+    normalizeModel('https://openrouter.ai/models/openai/gpt-oss-20b?variant=free'),
+    'openai/gpt-oss-20b:free'
+  );
+  assert.equal(normalizeModel('"vendor/quoted-model"'), 'vendor/quoted-model');
+
+  // A URL that names no model is refused rather than forwarded: it is built
+  // entirely from characters a slug may contain, so the shape check alone would
+  // have accepted it and sent it upstream as a model name.
+  for (const bad of ['https://openrouter.ai/models', 'https://openrouter.ai/', 'openrouter.ai']) {
+    assert.throws(() => normalizeModel(bad), { code: 'INVALID_MODEL' }, bad);
   }
 });
 

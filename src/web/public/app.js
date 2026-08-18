@@ -30,8 +30,17 @@
   const modelSearch = document.getElementById('model-search');
   const modelSelect = document.getElementById('model-select');
   const modelNote = document.getElementById('model-note');
+  const modelIdInput = document.getElementById('model-id');
+  const modelIdNote = document.getElementById('model-id-note');
+  const modelIdReset = document.getElementById('model-id-reset');
   const reasoningSelect = document.getElementById('reasoning-select');
   const segments = Array.from(document.querySelectorAll('.segment'));
+
+  /**
+   * From /model-id.js, which the server requires too, so this panel accepts
+   * exactly what POST /api/analyze accepts.
+   */
+  const { parseModelId, isValidModelId, looksLikeModelSlug } = globalThis.ModelId;
 
   /** localStorage key. The API key never leaves this browser except as a header. */
   const STORAGE_KEY = 'macro-headline-analyst.settings';
@@ -456,9 +465,66 @@
     return `$${perMillionIn.toFixed(2)} in / $${perMillionOut.toFixed(2)} out per 1M tok`;
   }
 
+  /**
+   * The model ID field is the single source of truth for which model a request
+   * uses: the list writes into it, and typing into it merely deselects the list.
+   * Keeping exactly one of the two authoritative is what makes "a model that is
+   * not in the list" a usable state rather than a conflict.
+   *
+   * @returns {string} '' when the field is empty or names no model.
+   */
+  function chosenModel() {
+    return parseModelId(modelIdInput.value);
+  }
+
+  /**
+   * Explain the ID field: what a pasted URL was read as, whether the catalogue
+   * vouches for the result, and what happens when it does not.
+   */
+  function describeModel() {
+    const raw = modelIdInput.value.trim();
+    const model = chosenModel();
+    modelIdNote.classList.remove('warn');
+
+    if (raw === '') {
+      const fallback = settings.model ? ` (${settings.model})` : '';
+      modelIdNote.textContent = `Empty, so requests use the server default${fallback}.`;
+      return;
+    }
+
+    if (!isValidModelId(model)) {
+      modelIdNote.classList.add('warn');
+      modelIdNote.textContent =
+        'Not a model ID. Paste the slug itself, or a model page URL from openrouter.ai.';
+      return;
+    }
+
+    // A URL is rewritten in place only on blur, so report the reading now.
+    const prefix = model === raw ? '' : `Reads as ${model}. `;
+    const known = allModels.find((entry) => entry.id.toLowerCase() === model.toLowerCase());
+
+    if (known) {
+      modelIdNote.textContent = `${prefix}${known.name} — ${priceLabel(known)}.`;
+      return;
+    }
+
+    if (allModels.length === 0) {
+      modelIdNote.textContent = `${prefix}Sent as written; the catalogue could not be checked.`;
+      return;
+    }
+
+    // Deliberately a warning and not a refusal: an unlisted model is the reason
+    // this field exists, but it is also how a typo reaches the provider.
+    modelIdNote.classList.add('warn');
+    modelIdNote.textContent =
+      `${prefix}Not in the list above` +
+      (looksLikeModelSlug(model) ? '' : ', and not shaped like vendor/model-name') +
+      '. It is sent exactly as written, and a model without JSON mode will fail.';
+  }
+
   function renderModelOptions() {
     const models = visibleModels();
-    const selected = userSettings.model || settings.model || '';
+    const selected = chosenModel() || settings.model || '';
 
     clear(modelSelect);
 
@@ -508,7 +574,7 @@
       }
 
       // If the user's saved model is paid, start on a tier that shows it.
-      const saved = allModels.find((m) => m.id === userSettings.model);
+      const saved = allModels.find((m) => m.id === chosenModel());
       if (saved && !saved.free) setTier('paid');
       else renderModelOptions();
 
@@ -517,8 +583,12 @@
           'Showing a cached or fallback model list — OpenRouter could not be reached.';
       }
     } catch {
-      modelNote.textContent = 'Could not load the model list; the server default will be used.';
+      modelNote.textContent =
+        'Could not load the model list; paste an ID below or keep the server default.';
     }
+
+    // Runs either way: with no catalogue the field is the only way to choose.
+    describeModel();
   }
 
   /** @param {string} next */
@@ -544,10 +614,51 @@
 
   modelSearch.addEventListener('input', renderModelOptions);
 
+  // The list is a picker for the ID field, not a second source of truth.
+  modelSelect.addEventListener('change', () => {
+    if (modelSelect.value === '') return;
+    modelIdInput.value = modelSelect.value;
+    describeModel();
+  });
+
+  modelIdInput.addEventListener('input', () => {
+    // Re-render so the list highlights the typed model, or nothing at all.
+    renderModelOptions();
+    describeModel();
+  });
+
+  // On commit, replace a pasted URL with the ID it resolved to. Doing this while
+  // typing would fight the caret; doing it only on save would hide the reading.
+  modelIdInput.addEventListener('change', () => {
+    const model = chosenModel();
+    if (model !== '') modelIdInput.value = model;
+    renderModelOptions();
+    describeModel();
+  });
+
+  modelIdReset.addEventListener('click', () => {
+    modelIdInput.value = '';
+    renderModelOptions();
+    describeModel();
+    modelIdInput.focus();
+  });
+
   settingsSave.addEventListener('click', () => {
+    const model = chosenModel();
+
+    // Refuse here rather than spend a round trip discovering the same 400.
+    if (modelIdInput.value.trim() !== '' && !isValidModelId(model)) {
+      describeModel();
+      modelIdInput.focus();
+      flashSettingsStatus('That model ID cannot be used.', true);
+      return;
+    }
+
+    // Store the parsed form, and show it, so what was saved is never a mystery.
+    modelIdInput.value = model;
     userSettings = {
       apiKey: apiKeyInput.value.trim(),
-      model: modelSelect.value || '',
+      model,
       reasoningEffort: reasoningSelect.value || '',
     };
 
@@ -724,6 +835,7 @@
   async function init() {
     loadStoredSettings();
     apiKeyInput.value = userSettings.apiKey;
+    modelIdInput.value = userSettings.model;
 
     // Health first: it decides whether a key is mandatory.
     await loadHealth();

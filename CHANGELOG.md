@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.3.0
+
+The model picker filters the catalogue to models that advertise JSON mode, which
+is the right default and was also a ceiling: anything the filter excluded, or
+that OpenRouter had not yet published when the list was cached, could not be
+selected at all. The panel now takes a model ID directly.
+
+### Added
+
+- **Paste a model from OpenRouter.** A **Model ID** field is now the source of
+  truth for which model a request uses. The list writes into it, and typing or
+  pasting over it reaches any model the account can call, including one the
+  JSON-mode filter leaves out. The list is a shortlist again, not the limit.
+- **A model page URL works as well as a slug**, because pasting the address bar
+  is what people actually do. `https://openrouter.ai/openai/gpt-oss-20b`,
+  `.../models/openai/gpt-oss-20b` and `.../api/v1/models/openai/gpt-oss-20b` all
+  resolve to `openai/gpt-oss-20b`. Page tabs (`/providers`, `/apps`), tracking
+  parameters, wrapping quotes and trailing punctuation are stripped, and a URL's
+  `?variant=free` becomes the `:free` suffix the API expects — pasting a model's
+  free page must not quietly select its paid twin.
+- `src/web/public/model-id.js`, loaded twice deliberately: served to the browser
+  and `require`d by `src/web/analyzers.js`. The panel and `POST /api/analyze`
+  therefore accept exactly the same input, and cannot drift apart. `options.model`
+  now accepts a pasted URL for API callers too.
+- **The field explains itself.** The note under it reports what a pasted URL
+  resolved to and whether the catalogue recognizes the result. An unrecognized
+  model is a warning, not a refusal: it is sent as written, and the warning says
+  it will fail without JSON-mode support. An invalid entry is refused locally
+  rather than spending a round trip on a 400.
+- 13 tests, including the parser's URL handling and a check that a model the
+  catalogue never listed still reaches the provider.
+
+### Fixed
+
+- **A URL could have been forwarded as a model name.** Model IDs were validated
+  by character set, and `https://openrouter.ai/models` is built entirely from
+  characters a slug may contain, so it would have passed validation and been sent
+  upstream. A URL that names no model is now rejected. This closed a gap that the
+  paste field would otherwise have opened wide.
+
+### Changed
+
+- Saving now stores the parsed model ID, and rewrites the field to match, so what
+  was saved is never a mystery.
+- `normalizeModel` treats a whitespace-only model as absent, consistent with
+  `normalizeApiKey`, instead of raising `INVALID_MODEL`. Its rejection message
+  now names the expected form.
+
 ## 2.2.0
 
 Adds a web interface as a second front end onto the existing analysis engine.

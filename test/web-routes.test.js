@@ -346,6 +346,7 @@ test('the browser receives the index page with hardening headers', async () => {
 test('the static whitelist serves the app assets and nothing else', async () => {
   await withServer({}, async ({ url }) => {
     assert.match((await fetch(`${url}/app.js`)).headers.get('content-type'), /javascript/);
+    assert.match((await fetch(`${url}/model-id.js`)).headers.get('content-type'), /javascript/);
     assert.match((await fetch(`${url}/styles.css`)).headers.get('content-type'), /text\/css/);
 
     // Traversal is structurally impossible: paths are keys in a map, never
@@ -483,6 +484,40 @@ test('a client-supplied key and model reach the provider call', async () => {
   });
 });
 
+test('a model the catalogue never listed is still usable', async () => {
+  // The point of the paste-an-ID field: the catalogue is filtered to models that
+  // advertise JSON mode, and that filter must not become a ceiling.
+  const responses = [completion(JSON.stringify(validSinglePayload()))];
+
+  await withServer({ responses }, async ({ url, client }) => {
+    const response = await postAnalyze(url, {
+      text: 'Fed cuts rates',
+      options: { model: 'vendor/not-in-the-catalogue:free' },
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(client.calls[0].params.model, 'vendor/not-in-the-catalogue:free');
+    assert.equal((await response.json()).meta.model, 'vendor/not-in-the-catalogue:free');
+  });
+});
+
+test('a model page URL is accepted and reduced to a slug', async () => {
+  // Pasting the address bar is what people actually do, in the browser and in a
+  // curl command alike.
+  const responses = [completion(JSON.stringify(validSinglePayload()))];
+
+  await withServer({ responses }, async ({ url, client }) => {
+    const response = await postAnalyze(url, {
+      text: 'Fed cuts rates',
+      options: { model: 'https://openrouter.ai/vendor/pasted-model?variant=free' },
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(client.calls[0].params.model, 'vendor/pasted-model:free');
+    assert.equal((await response.json()).meta.model, 'vendor/pasted-model:free');
+  });
+});
+
 test('the response never echoes the submitted API key', async () => {
   const secret = 'sk-or-v1-must-never-come-back-abc';
   const responses = [completion(JSON.stringify(validSinglePayload()))];
@@ -516,6 +551,16 @@ test('a malformed key or model is a 400 and never reaches the provider', async (
     });
     assert.equal(badModel.status, 400);
     assert.equal((await badModel.json()).error.code, 'INVALID_MODEL');
+
+    // A URL that names no model must not be forwarded as one: it is built only
+    // from characters a slug is allowed to contain, so the character check alone
+    // would have let it through.
+    const listingUrl = await postAnalyze(url, {
+      text: 'Fed cuts rates',
+      options: { model: 'https://openrouter.ai/models' },
+    });
+    assert.equal(listingUrl.status, 400);
+    assert.equal((await listingUrl.json()).error.code, 'INVALID_MODEL');
 
     const badEffort = await postAnalyze(url, {
       text: 'Fed cuts rates',
