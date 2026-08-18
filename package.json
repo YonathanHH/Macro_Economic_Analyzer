@@ -1,11 +1,13 @@
 {
   "name": "macro-headline-analyst",
-  "version": "2.1.0",
-  "description": "A Slack bot that analyzes financial/news headlines using AI and provides market impact scores",
+  "version": "2.3.0",
+  "description": "Analyzes financial/news headlines using AI and provides market impact scores, via a Slack bot or a web interface",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
+    "start:web": "node src/web/server.js",
+    "dev": "node --watch src/web/server.js",
+    "dev:slack": "node --watch src/index.js",
     "test": "node --test \"test/**/*.test.js\"",
     "test:watch": "node --test --watch \"test/**/*.test.js\"",
     "test:live": "node scripts/live-smoke.js",
@@ -17,6 +19,7 @@
   "keywords": [
     "slack",
     "bot",
+    "web",
     "ai",
     "finance",
     "headline",

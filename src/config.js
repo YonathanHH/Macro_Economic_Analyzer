@@ -7,9 +7,26 @@
  * startup so the process fails fast with an actionable message instead of
  * silently misbehaving at runtime (for example, a missing SLACK_CHANNEL_ID
  * previously caused the bot to ignore every message forever).
+ *
+ * Two interfaces share this module, and they need different things:
+ *   - the Slack bot cannot work without Slack credentials and a channel;
+ *   - the web interface never touches Slack, so demanding `xoxb-`/`xapp-`
+ *     tokens would make `npm run dev` impossible without a Slack app.
+ *
+ * That is what `profile` selects. Both profiles parse and validate the exact
+ * same variables with the exact same rules; the only difference is which ones
+ * are *required*. Slack values supplied under the web profile are still format
+ * checked, so a typo is reported rather than ignored.
  */
 
 const LOG_LEVELS = ['silent', 'error', 'warn', 'info', 'debug'];
+
+/**
+ * Which interface is booting.
+ *   - "slack": requires Slack tokens + channel (the historical behaviour).
+ *   - "web": requires only an OpenRouter key.
+ */
+const PROFILES = ['slack', 'web'];
 
 /**
  * OpenRouter reasoning effort levels. "none" omits the parameter entirely,
@@ -110,14 +127,19 @@ function readNumber(env, name, fallback, bounds, problems) {
  * Validate a token's expected prefix. Only the prefix is ever inspected so
  * secrets never reach an error message.
  *
+ * A missing value is only a problem when the active profile needs it, but a
+ * value that *is* present is always format checked. That way the web profile
+ * never demands a Slack token, yet still catches a mistyped one.
+ *
  * @param {string | undefined} value
  * @param {string} name
  * @param {string} prefix
  * @param {string[]} problems
+ * @param {boolean} required
  */
-function requirePrefixed(value, name, prefix, problems) {
+function requirePrefixed(value, name, prefix, problems, required) {
   if (!value) {
-    problems.push(`${name} is required but missing`);
+    if (required) problems.push(`${name} is required but missing`);
     return undefined;
   }
   if (!value.startsWith(prefix)) {
@@ -130,10 +152,24 @@ function requirePrefixed(value, name, prefix, problems) {
  * Build a validated config object.
  *
  * @param {Record<string, string | undefined>} [env]
+ * @param {object} [options]
+ * @param {'slack' | 'web'} [options.profile] Which interface is booting.
+ *   Defaults to "slack" so every existing caller keeps its exact behaviour.
  * @returns {Readonly<object>}
+ * @throws {TypeError} when the profile name is not recognized
  * @throws {ConfigError} when any required value is missing or malformed
  */
-function loadConfig(env = process.env) {
+function loadConfig(env = process.env, { profile = 'slack' } = {}) {
+  // A bad profile is a programming mistake, not an operator mistake, so it is
+  // not reported through ConfigError alongside environment problems.
+  if (!PROFILES.includes(profile)) {
+    throw new TypeError(
+      `Unknown config profile "${profile}"; expected one of ${PROFILES.join(', ')}`
+    );
+  }
+
+  const slackRequired = profile === 'slack';
+
   /** @type {string[]} */
   const problems = [];
 
@@ -141,21 +177,26 @@ function loadConfig(env = process.env) {
     readString(env, 'SLACK_BOT_TOKEN'),
     'SLACK_BOT_TOKEN',
     'xoxb-',
-    problems
+    problems,
+    slackRequired
   );
   const slackAppToken = requirePrefixed(
     readString(env, 'SLACK_APP_TOKEN'),
     'SLACK_APP_TOKEN',
     'xapp-',
-    problems
+    problems,
+    slackRequired
   );
+  // Required by Slack, optional for the web interface: browser users supply
+  // their own key through the settings panel, which is what lets a public
+  // deployment work without the operator funding every visitor's analyses.
   const openRouterApiKey = readString(env, 'OPENROUTER_API_KEY');
-  if (!openRouterApiKey) {
+  if (!openRouterApiKey && profile !== 'web') {
     problems.push('OPENROUTER_API_KEY is required but missing');
   }
 
   const channelIds = readList(env, 'SLACK_CHANNEL_ID');
-  if (channelIds.length === 0) {
+  if (channelIds.length === 0 && slackRequired) {
     problems.push(
       'SLACK_CHANNEL_ID is required but missing (comma-separated for multiple channels)'
     );
@@ -258,6 +299,18 @@ function loadConfig(env = process.env) {
         problems
       ),
     },
+    web: {
+      port: readNumber(env, 'PORT', 3000, { min: 1, max: 65_535, integer: true }, problems),
+      // Loopback by default. Every request spends real OpenRouter credits and
+      // there is no authentication, so the server must not be reachable from
+      // the network unless an operator explicitly opts in via HOST.
+      host: readString(env, 'HOST') ?? '127.0.0.1',
+      // When true, OPENROUTER_API_KEY is never used to serve a browser request:
+      // every visitor must supply their own key. Set this on any deployment
+      // that is reachable by someone you would not hand your key to.
+      requireUserApiKey: readBoolean(env, 'REQUIRE_USER_API_KEY', false, problems),
+    },
+    profile,
     logLevel,
   };
 
@@ -267,7 +320,8 @@ function loadConfig(env = process.env) {
   Object.freeze(config.slack);
   Object.freeze(config.openRouter);
   Object.freeze(config.analysis);
+  Object.freeze(config.web);
   return Object.freeze(config);
 }
 
-module.exports = { loadConfig, ConfigError, LOG_LEVELS, REASONING_EFFORTS };
+module.exports = { loadConfig, ConfigError, LOG_LEVELS, REASONING_EFFORTS, PROFILES };

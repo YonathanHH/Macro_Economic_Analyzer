@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Macro Headline Analyst</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="masthead">
+        <div class="masthead-text">
+          <h1>Macro Headline Analyst</h1>
+          <p class="subtitle">
+            Paste a macro or financial headline. One line returns a full analyst note; several lines
+            return an importance ranking.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="settings-toggle"
+          class="icon-button"
+          aria-expanded="false"
+          aria-controls="settings-panel"
+          title="Settings"
+        >
+          <span aria-hidden="true">&#9881;</span>
+          <span class="icon-button-label" id="settings-toggle-label">Settings</span>
+        </button>
+      </header>
+
+      <section id="settings-panel" class="panel settings" hidden>
+        <div class="settings-head">
+          <h2>Settings</h2>
+          <p class="muted" id="settings-note"></p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="api-key">OpenRouter API key</label>
+          <div class="key-row">
+            <input
+              type="password"
+              id="api-key"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="sk-or-v1-…"
+            />
+            <button type="button" id="key-reveal" class="ghost-button">Show</button>
+          </div>
+          <p class="muted">
+            Stored only in this browser's local storage and sent with each analysis request. Get one
+            at
+            <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer noopener"
+              >openrouter.ai/keys</a
+            >.
+          </p>
+        </div>
+
+        <div class="field">
+          <span class="label">Model</span>
+          <div class="segmented" role="group" aria-label="Filter models by price">
+            <button type="button" class="segment is-active" data-tier="free">Free</button>
+            <button type="button" class="segment" data-tier="paid">Paid</button>
+            <button type="button" class="segment" data-tier="all">All</button>
+          </div>
+          <input
+            type="search"
+            id="model-search"
+            placeholder="Filter models by name…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <select id="model-select" size="8"></select>
+          <p class="muted" id="model-note"></p>
+
+          <label class="sub-label" for="model-id">Model ID</label>
+          <div class="input-row">
+            <input
+              type="text"
+              id="model-id"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="vendor/model-name:free"
+            />
+            <button type="button" id="model-id-reset" class="ghost-button">Use default</button>
+          </div>
+          <p class="muted" id="model-id-note"></p>
+          <p class="muted">
+            This is what gets sent. Picking from the list fills it in, and you can paste an ID or a
+            model page URL from
+            <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer noopener"
+              >openrouter.ai/models</a
+            >
+            — the only way to reach a model the list above leaves out.
+          </p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="reasoning-select">Reasoning effort</label>
+          <select id="reasoning-select"></select>
+          <p class="muted">
+            Higher effort costs far more tokens and time on free models, and some spend their whole
+            budget thinking before answering. Leave this at <code>none</code> or <code>low</code>
+            unless you have a reason.
+          </p>
+        </div>
+
+        <div class="controls">
+          <button type="button" id="settings-save">Save</button>
+          <button type="button" id="settings-clear" class="ghost-button">Clear key</button>
+          <span class="hint" id="settings-status"></span>
+        </div>
+      </section>
+
+      <form id="analyze-form" class="panel" novalidate>
+        <label class="label" for="headline-input">Headline(s) &mdash; one per line</label>
+        <textarea
+          id="headline-input"
+          name="text"
+          rows="6"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="US CPI rises 3.4% YoY versus 3.1% expected"
+        ></textarea>
+        <div class="controls">
+          <button type="submit" id="analyze-button">Analyze</button>
+          <span class="hint" id="hint"></span>
+        </div>
+      </form>
+
+      <section class="status" id="status" aria-live="polite" hidden></section>
+      <section class="result" id="result" aria-live="polite" hidden></section>
+
+      <footer class="footer" id="footer"></footer>
+    </main>
+
+    <script src="/model-id.js" defer></script>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

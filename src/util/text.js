@@ -40,22 +40,42 @@ function cleanSlackText(text) {
 }
 
 /**
- * Split a Slack message into candidate headlines: one per non-empty line,
- * with list bullets and leading numbering removed.
+ * Split plain text into candidate headlines: one per non-empty line, with list
+ * bullets and leading numbering removed.
+ *
+ * This is the interface-neutral core. It performs no Slack-specific cleanup, so
+ * the web interface can reuse the same splitting rules without having `<@U123>`
+ * mention stripping or Slack HTML-entity decoding applied to browser input.
  *
  * @param {string} text
  * @returns {string[]}
  */
-function splitHeadlines(text) {
-  return cleanSlackText(text)
+function splitLines(text) {
+  if (typeof text !== 'string') return [];
+
+  return text
     .split('\n')
     .map((line) =>
       line
         .replace(/^\s*[-*\u2022]\s+/, '') // "- item", "* item", bullet
         .replace(/^\s*\d{1,3}[.)]\s+/, '') // "1. item", "2) item"
+        // Collapse runs of spaces/tabs so the model is not billed for padding.
+        .replace(/[^\S\n]+/g, ' ')
         .trim()
     )
     .filter((line) => line.length > 0);
+}
+
+/**
+ * Split a Slack message into candidate headlines.
+ *
+ * Slack markup is stripped first, then the shared line rules are applied.
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+function splitHeadlines(text) {
+  return splitLines(cleanSlackText(text));
 }
 
 /**
@@ -73,4 +93,4 @@ function truncate(text, maxLength) {
   return `${base.trimEnd()}\u2026`;
 }
 
-module.exports = { cleanSlackText, splitHeadlines, truncate };
+module.exports = { cleanSlackText, splitLines, splitHeadlines, truncate };
